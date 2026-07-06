@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>医美机构智能仓库管理系统 (WMS) - 生产级原型</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    
+    <style>
+        /* 全局语义化色彩变量 - 遵循 WCAG 2.1 高对比度标准 */
+        :root {
+            --primary-color: #0d6efd;     /* 医疗蓝 */
+            --success-color: #198754;     /* 合规绿 */
+            --warning-color: #ffc107;     /* 临期黄 */
+            --danger-color: #dc3545;      /* 告警红 */
+            --dark-sidebar: #1e293b;     /* 深色侧边栏 */
+            --light-bg: #f8fafc;          /* 现代化浅色底色 */
+            --card-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05);
+            --font-main: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Microsoft YaHei", sans-serif;
+        }
+
+        body {
+            font-family: var(--font-main);
+            background-color: var(--light-bg);
+            color: #334155;
+            overflow-x: hidden;
+        }
+
+        /* 侧边栏样式 */
+        .sidebar {
+            width: 260px;
+            height: 100vh;
+            position: fixed;
+            top: 0;
+            left: 0;
+            background-color: var(--dark-sidebar);
+            color: #ffffff;
+            z-index: 1000;
+            transition: all 0.3s ease;
+        }
+
+        .sidebar .brand {
+            padding: 20px;
+            font-size: 1.1rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            border-bottom: 1px solid #334155;
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+        }
+
+        .sidebar .nav-link {
+            color: #94a3b8;
+            padding: 14px 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-left: 4px solid transparent;
+            transition: all 0.2s ease;
+        }
+
+        .sidebar .nav-link:hover {
+            color: #ffffff;
+            background-color: #334155;
+        }
+
+        .sidebar .nav-link.active {
+            color: #ffffff;
+            background-color: #334155;
+            border-left-color: var(--primary-color);
+            font-weight: 600;
+        }
+
+        /* 主体内容区 */
+        .main-content {
+            margin-left: 260px;
+            padding: 30px;
+            min-height: 100vh;
+            transition: all 0.3s ease;
+        }
+
+        /* 医疗科技风卡片 */
+        .wms-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            box-shadow: var(--card-shadow);
+            margin-bottom: 24px;
+            padding: 24px;
+        }
+
+        .stat-card {
+            border-left: 5px solid var(--primary-color);
+        }
+        .stat-card.red-alert { border-left-color: var(--danger-color); }
+        .stat-card.yellow-alert { border-left-color: var(--warning-color); }
+        .stat-card.stock-alert { border-left-color: #fd7e14; }
+
+        /* 告警呼吸灯动效 (带标准降级防御) */
+        @keyframes pulse-red {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.8; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .pulse-badge-red {
+            background-color: var(--danger-color);
+            color: white;
+            animation: pulse-red 2s infinite ease-in-out;
+        }
+
+        /* 虚构医美标志占位图 (手绘UI) */
+        .medical-logo-placeholder {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #3b82f6, #06b6d4);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            box-shadow: 0 2px 4px rgba(6, 182, 212, 0.3);
+        }
+
+        /* 时间轴样式 */
+        .timeline {
+            position: relative;
+            padding-left: 20px;
+            list-style: none;
+        }
+        .timeline::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 5px;
+            width: 2px;
+            background: #e2e8f0;
+        }
+        .timeline-item {
+            position: relative;
+            margin-bottom: 15px;
+        }
+        .timeline-item::before {
+            content: "";
+            position: absolute;
+            left: -19px;
+            top: 5px;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--primary-color);
+        }
+
+        /* 响应式降级 */
+        @media (max-width: 992px) {
+            .sidebar { width: 70px; }
+            .sidebar .brand span, .sidebar .nav-link span { display: none; }
+            .main-content { margin-left: 70px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="brand d-flex align-items-center gap-2">
+            <div class="medical-logo-placeholder">M</div>
+            <span class="fw-bold">医美智能仓储 WMS</span>
+        </div>
+        <nav class="nav flex-column mt-3">
+            <a class="nav-link active" href="#" data-target="view-dashboard">
+                <i class="fa-solid fa-chart-pie fa-fw"></i><span>控制台 Dashboard</span>
+            </a>
+            <a class="nav-link" href="#" data-target="view-inbound">
+                <i class="fa-solid fa-box-arrow-in-down fa-fw"></i><span>物资采购入库</span>
+            </a>
+            <a class="nav-link" href="#" data-target="view-outbound">
+                <i class="fa-solid fa-hospital-user fa-fw"></i><span>科室合规领用</span>
+            </a>
+            <a class="nav-link" href="#" data-target="view-inventory">
+                <i class="fa-solid fa-warehouse fa-fw"></i><span>库存盘点追溯</span>
+            </a>
+        </nav>
+    </div>
+
+    <div class="main-content">
+        
+        <div id="view-dashboard" class="wms-view">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2>控制台安全驾驶舱</h2>
+                <div class="badge bg-secondary p-2"><i class="fa-regular fa-clock me-1"></i>当前系统时间锚点：2026年</div>
+            </div>
+            
+            <div class="row">
+                <div class="col-md-3">
+                    <div class="wms-card stat-card">
+                        <div class="text-muted small fw-bold">在库物资总品类</div>
+                        <div class="h2 mt-2 fw-bold" id="dash-total-sku">0</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="wms-card stat-card red-alert">
+                        <div class="text-muted small fw-bold">红灯绝对预警 (&lt;90天)</div>
+                        <div class="h2 mt-2 fw-bold text-danger" id="dash-red-alert">0</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="wms-card stat-card yellow-alert">
+                        <div class="text-muted small fw-bold">黄灯临期提醒 (90-180天)</div>
+                        <div class="h2 mt-2 fw-bold text-warning" id="dash-yellow-alert">0</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="wms-card stat-card stock-alert">
+                        <div class="text-muted small fw-bold">安全库存告警</div>
+                        <div class="h2 mt-2 fw-bold text-orange" id="dash-stock-alert" style="color: #fd7e14;">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row mt-2">
+                <div class="col-12">
+                    <div class="wms-card">
+                        <h5 class="border-bottom pb-2 text-danger fw-bold"><i class="fa-solid fa-triangle-exclamation me-2"></i>实时效期与库存红灯拦截监控</h5>
+                        <div class="table-responsive mt-3">
+                            <table class="table table-hover align-middle">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>产品名称</th>
+                                        <th>批号</th>
+                                        <th>失效日期</th>
+                                        <th>当前库存</th>
+                                        <th>状态提示</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="dash-alert-table-body">
+                                    </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-inbound" class="wms-view d-none">
+            <h2 class="mb-4">正向采购入库事务</h2>
+            <div class="wms-card">
+                <form id="form-inbound" novalidate>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">产品名称 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="in-product-name" required placeholder="例如：A型肉毒毒素(保妥适)">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">规格型号 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="in-spec" required placeholder="例如：100U/支">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">供应商名称 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="in-supplier" required placeholder="输入供应商全称">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">生产批号 (Batch No.) <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="in-batch" required placeholder="例如：B20260401">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">唯一SN码 (单件追溯非必填)</label>
+                            <input type="text" class="form-control" id="in-sn" placeholder="扫描或录入单件独立识别码">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">入库数量 <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control" id="in-qty" min="1" required placeholder="必须大于0">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">生产日期 <span class="text-danger">*</span></label>
+                            <input type="date" class="form-control" id="in-mfg-date" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">失效日期 (Expiry Date) <span class="text-danger">*</span></label>
+                            <input type="date" class="form-control" id="in-exp-date" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">安全库存底线值 <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control" id="in-safety" min="1" required placeholder="低于此总量将触发预警">
+                        </div>
+                        <div class="col-12 mt-4 text-end">
+                            <button type="reset" class="btn btn-light border me-2">清空表单</button>
+                            <button type="submit" class="btn btn-primary px-4"><i class="fa-solid fa-circle-check me-2"></i>确认入库并生成日志</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div id="view-outbound" class="wms-view d-none">
+            <h2 class="mb-4">科室领用事务（先进先出 FIFO 强拦截机制）</h2>
+            <div class="wms-card">
+                <form id="form-outbound" novalidate>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">申请领用科室 <span class="text-danger">*</span></label>
+                            <select class="form-select" id="out-dept" required>
+                                <option value="" selected disabled>-- 请选择科室 --</option>
+                                <option value="皮肤美容科">皮肤美容科</option>
+                                <option value="微创整形科">微创整形科</option>
+                                <option value="业务大仓">业务大仓换发</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">领用申请人 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="out-user" required placeholder="请输入医护姓名">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">领用产品名称 <span class="text-danger">*</span></label>
+                            <select class="form-select" id="out-product-select" required>
+                                <option value="" selected disabled>-- 请选择在库物料 --</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">拟申领批号 <span class="text-danger">*</span></label>
+                            <select class="form-select" id="out-batch-select" required disabled>
+                                <option value="" selected disabled>-- 请先选择物料 --</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">申领发放数量 <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control" id="out-qty" min="1" required placeholder="不能超过在库批次上限">
+                        </div>
+                        <div class="col-12 mt-4 text-end">
+                            <button type="submit" class="btn btn-success px-4"><i class="fa-solid fa-truck-ramp-box me-2"></i>执行 FIFO 校验并出库</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div id="view-inventory" class="wms-view d-none">
+            <h2 class="mb-4">实时在库表与生命周期反向追溯</h2>
+            <div class="wms-card">
+                <div class="row mb-3">
+                    <div class="col-md-4">
+                        <div class="input-group">
+                            <span class="input-group-text bg-light"><i class="fa-solid fa-magnifying-glass"></i></span>
+                            <input type="text" id="inventory-search" class="form-control" placeholder="输入物料名称/批号精确过滤...">
+                        </div>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover align-middle">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>物料名称</th>
+                                <th>规格</th>
+                                <th>供应商</th>
+                                <th>批号</th>
+                                <th>SN码</th>
+                                <th>失效日期</th>
+                                <th>在库余量</th>
+                                <th>效期风控状态</th>
+                                <th class="text-center">审计与反向追溯</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inventory-table-body">
+                            </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="modal fade" id="fifoModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-3 border-danger">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-shield-halved me-2"></i>【FIFO 合规性硬性拦截】</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body text-start">
+                    <p class="fw-bold text-danger h6" id="fifo-error-title">检测到库房内存在更临期的待出库批次：</p>
+                    <div class="p-3 bg-light rounded my-3 border">
+                        <div><strong>在库更优物料：</strong><span id="fifo-hint-name">--</span></div>
+                        <div><strong>优先推荐批号：</strong><span id="fifo-hint-batch" class="badge bg-danger">--</span></div>
+                        <div><strong>其对应失效期：</strong><span id="fifo-hint-date" class="text-danger fw-bold">--</span></div>
+                        <div class="mt-2 text-muted small">当前拟申领批号失效期：<span id="fifo-hint-current-date">--</span></div>
+                    </div>
+                    <p class="small text-secondary mb-0"><i class="fa-solid fa-circle-info me-1"></i><strong>处理合规指引：</strong> 根据国家医疗器械及医美药械管理规范，必须遵循先进先出（FIFO）原则。请通知大仓理货员优先换发上述更临期的物料批次！本次写入操作已被拦截拒绝。</p>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">我知道了，重新调整</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="traceModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-timeline me-2"></i>药品器械生命周期追溯审计（反向追溯）</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row mb-3 bg-light p-3 rounded mx-1">
+                        <div class="col-md-6"><strong>物料品名：</strong><span id="trace-pname"></span></div>
+                        <div class="col-md-6"><strong>锁定审计批号：</strong><span id="trace-pbatch" class="badge bg-secondary"></span></div>
+                    </div>
+                    <h6 class="fw-bold mb-3">全链路流转日志时间轴 (Full Audit Trail)</h6>
+                    <ul class="timeline" id="trace-timeline-flow">
+                        </ul>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">关闭审计视图</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+    <script>
+        (function() {
+            "use strict";
+
+            // 预设高拟真生产数据模版（保证首次打开即具备完美演示效果，时间线完美锚定2026年环境）
+            const MOCK_INVENTORY = [
+                { id: "1", productName: "A型肉毒毒素(保妥适)", spec: "100U/支", supplier: "艾尔建美学", batchNo: "B260115", sn: "SN9928121", mfgDate: "2025-01-15", expDate: "2026-08-15", quantity: 45, safetyStock: 30 },
+                { id: "2", productName: "A型肉毒毒素(保妥适)", spec: "100U/支", supplier: "艾尔建美学", batchNo: "B260520", sn: "SN9928155", mfgDate: "2025-05-20", expDate: "2026-11-20", quantity: 80, safetyStock: 30 },
+                { id: "3", productName: "注射用修饰透明质酸钠凝胶(乔雅登)", spec: "0.8ml/支", supplier: "Allergan", batchNo: "J260301", sn: "SN8817221", mfgDate: "2025-03-01", expDate: "2026-09-01", quantity: 12, safetyStock: 40 },
+                { id: "4", productName: "胶原蛋白水光针(双美)", spec: "1ml/支", supplier: "双美生物", batchNo: "S260710", sn: "", mfgDate: "2025-07-10", expDate: "2026-07-25", quantity: 25, safetyStock: 20 }
+            ];
+
+            const MOCK_LOGS = [
+                { timestamp: "2026-01-20 10:14:22", type: "采购入库", batchNo: "B260115", productName: "A型肉毒毒素(保妥适)", department: "大仓", user: "佘经理", quantity: 50, details: "初始批次正向入库归档" },
+                { timestamp: "2026-03-02 14:20:00", type: "科室领用", batchNo: "B260115", productName: "A型肉毒毒素(保妥适)", department: "皮肤美容科", user: "王医生", quantity: 5, details: "临床无创除皱治疗申领" },
+                { timestamp: "2026-05-22 09:30:00", type: "采购入库", batchNo: "B260520", productName: "A型肉毒毒素(保妥适)", department: "大仓", user: "佘经理", quantity: 80, details: "年中促销旺季储备安全入库" },
+                { timestamp: "2026-06-01 11:00:15", type: "采购入库", batchNo: "J260301", productName: "注射用修饰透明质酸钠凝胶(乔雅登)", department: "大仓", user: "佘经理", quantity: 12, details: "采购补货" }
+            ];
+
+            // 数据库本地持久化载入器
+            function getStorage(key, defaultData) {
+                try {
+                    const data = localStorage.getItem(key);
+                    return data ? JSON.parse(data) : defaultData;
+                } catch(e) {
+                    console.error("LocalStorage 读取异常，启用内存防御回退", e);
+                    return defaultData;
+                }
+            }
+
+            function setStorage(key, data) {
+                try {
+                    localStorage.setItem(key, JSON.stringify(data));
+                } catch(e) {
+                    console.error("LocalStorage 写入失败", e);
+                }
+            }
+
+            // 数据中心初始化
+            let inventory = getStorage("wms_data_inventory", MOCK_INVENTORY);
+            let logs = getStorage("wms_data_logs", MOCK_LOGS);
+
+            // 确保同步
+            setStorage("wms_data_inventory", inventory);
+            setStorage("wms_data_logs", logs);
+
+            // 运行沙箱启动器
+            document.addEventListener("DOMContentLoaded", function() {
+                initNavigation();
+                initForms();
+                renderAll();
+            });
+
+            // 路由控制系统
+            function initNavigation() {
+                const navLinks = document.querySelectorAll(".sidebar .nav-link");
+                navLinks.forEach(link => {
+                    link.addEventListener("click", function(e) {
+                        e.preventDefault();
+                        navLinks.forEach(l => l.classList.remove("active"));
+                        this.classList.add("active");
+
+                        const target = this.getAttribute("data-target");
+                        document.querySelectorAll(".wms-view").forEach(view => {
+                            view.classList.add("d-none");
+                        });
+                        const targetView = document.getElementById(target);
+                        if(targetView) {
+                            targetView.classList.remove("d-none");
+                        }
+                        renderAll(); // 切换视图时触发重绘确保数据新鲜度
+                    });
+                });
+            }
+
+            // 核心业务计算：效期风控计算核心引擎
+            function evalExpiryStatus(expDateStr) {
+                const now = new Date("2026-07-06"); // 业务强制对齐 2026 年环境线
+                const expDate = new Date(expDateStr);
+                const timeDiff = expDate.getTime() - now.getTime();
+                const daysDiff = Math.ceil(timeDiff / (1000 * 3600 * 24));
+
+                if (daysDiff < 0) return { code: "EXPIRED", text: "已过期", class: "bg-danger", level: "red" };
+                if (daysDiff < 90) return { code: "RED", text: `红灯绝对预警 (${daysDiff}天)`, class: "bg-danger pulse-badge-red", level: "red" };
+                if (daysDiff <= 180) return { code: "YELLOW", text: `黄灯临期提醒 (${daysDiff}天)`, class: "bg-warning text-dark", level: "yellow" };
+                return { code: "NORMAL", text: "合规安全期", class: "bg-success", level: "normal" };
+            }
+
+            // 数据渲染主调度中心
+            function renderAll() {
+                renderDashboard();
+                renderInventoryTable();
+                syncOutboundDropdowns();
+            }
+
+            // 核心功能点一：Dashboard 看板计算逻辑
+            function renderDashboard() {
+                // 计算每个产品的在库总和，用于安全库存检验
+                const prodTotalQty = {};
+                const prodSafetyMap = {};
+                
+                inventory.forEach(item => {
+                    if(item.quantity > 0) {
+                        prodTotalQty[item.productName] = (prodTotalQty[item.productName] || 0) + parseInt(item.quantity);
+                        prodSafetyMap[item.productName] = Math.max(prodSafetyMap[item.productName] || 0, parseInt(item.safetyStock));
+                    }
+                });
+
+                let totalSku = Object.keys(prodTotalQty).length;
+                let redAlertCount = 0;
+                let yellowAlertCount = 0;
+                let stockAlertCount = 0;
+
+                const alertTableBody = document.getElementById("dash-alert-table-body");
+                if(!alertTableBody) return;
+                alertTableBody.innerHTML = "";
+
+                // 统计低库存品类
+                Object.keys(prodTotalQty).forEach(pname => {
+                    if(prodTotalQty[pname] < prodSafetyMap[pname]) {
+                        stockAlertCount++;
+                    }
+                });
+
+                // 循环统计各批次效期
+                inventory.forEach(item => {
+                    if(item.quantity <= 0) return;
+                    
+                    const expStatus = evalExpiryStatus(item.expDate);
+                    if(expStatus.level === "red") redAlertCount++;
+                    if(expStatus.level === "yellow") yellowAlertCount++;
+
+                    // 渲染高危明细项到首页
+                    const isLowStock = prodTotalQty[item.productName] < item.safetyStock;
+                    if(expStatus.level === "red" || expStatus.level === "yellow" || isLowStock) {
+                        const tr = document.createElement("tr");
+                        tr.innerHTML = `
+                            <td><span class="fw-bold">${escapeHtml(item.productName)}</span><br><small class="text-muted">${escapeHtml(item.spec)}</small></td>
+                            <td><span class="badge bg-outline border text-dark">${escapeHtml(item.batchNo)}</span></td>
+                            <td><span class="badge ${expStatus.class}">${expStatus.text}</span><br><small class="text-muted">${item.expDate}</small></td>
+                            <td><strong class="${isLowStock ? 'text-danger' : ''}">${item.quantity}</strong> / 预警线: ${item.safetyStock}</td>
+                            <td>
+                                ${isLowStock ? '<span class="badge bg-dark mb-1"><i class="fa-solid fa-arrow-trend-down text-warning me-1"></i>全仓水位过低</span><br>' : ''}
+                                ${expStatus.level === 'red' ? '<span class="text-danger small fw-bold">禁止用于新客临床！</span>' : '<span class="text-muted small">建议优先消耗</span>'}
+                            </td>
+                        `;
+                        alertTableBody.appendChild(tr);
+                    }
+                });
+
+                if(alertTableBody.innerHTML === "") {
+                    alertTableBody.innerHTML = `<tr><td colspan="5" class="text-center text-muted p-4"><i class="fa-solid fa-circle-check text-success me-2"></i>当前在库药品器械效期与库存全部处于稳健合规状态。</td></tr>`;
+                }
+
+                // 刷新卡片数值
+                document.getElementById("dash-total-sku").textContent = totalSku;
+                document.getElementById("dash-red-alert").textContent = redAlertCount;
+                document.getElementById("dash-yellow-alert").textContent = yellowAlertCount;
+                document.getElementById("dash-stock-alert").textContent = stockAlertCount;
+            }
+
+            // 核心功能点二：物资入库流转处理
+            function initForms() {
+                const formInbound = document.getElementById("form-inbound");
+                if(formInbound) {
+                    formInbound.addEventListener("submit", function(e) {
+                        e.preventDefault();
+                        
+                        // 获取表单值进行硬校验
+                        const pName = document.getElementById("in-product-name").value.trim();
+                        const spec = document.getElementById("in-spec").value.trim();
+                        const supplier = document.getElementById("in-supplier").value.trim();
+                        const batch = document.getElementById("in-batch").value.trim();
+                        const sn = document.getElementById("in-sn").value.trim();
+                        const qty = parseInt(document.getElementById("in-qty").value);
+                        const mfgDate = document.getElementById("in-mfg-date").value;
+                        const expDate = document.getElementById("in-exp-date").value;
+                        const safety = parseInt(document.getElementById("in-safety").value);
+
+                        // 防御性硬拦截机制
+                        if(!pName || !spec || !supplier || !batch || isNaN(qty) || qty <= 0 || !mfgDate || !expDate || isNaN(safety) || safety <= 0) {
+                            alert("提交失败：请检查所有必填字段（*），入库数量与安全库存值必须为正整数。");
+                            return;
+                        }
+
+                        if(new Date(mfgDate) >= new Date(expDate)) {
+                            alert("逻辑错误拦截：失效日期必须晚于生产日期！");
+                            return;
+                        }
+
+                        // 判重或增加批次
+                        const existingIdx = inventory.findIndex(item => item.productName === pName && item.batchNo === batch);
+                        
+                        if(existingIdx > -1) {
+                            inventory[existingIdx].quantity += qty;
+                            inventory[existingIdx].safetyStock = safety; // 更新最新安全水准
+                        } else {
+                            inventory.push({
+                                id: String(Date.now()),
+                                productName: pName,
+                                spec: spec,
+                                supplier: supplier,
+                                batchNo: batch,
+                                sn: sn,
+                                mfgDate: mfgDate,
+                                expDate: expDate,
+                                quantity: qty,
+                                safetyStock: safety
+                            });
+                        }
+
+                        // 同步生成正向采购流转审计日志
+                        const timestamp = formatDateTime(new Date());
+                        logs.unshift({
+                            timestamp: timestamp,
+                            type: "采购入库",
+                            batchNo: batch,
+                            productName: pName,
+                            department: "大仓",
+                            user: "采购部操作员",
+                            quantity: qty,
+                            details: `正向单据入库，供应商：${supplier}。规格：${spec}。`
+                        });
+
+                        // 持久化落地
+                        setStorage("wms_data_inventory", inventory);
+                        setStorage("wms_data_logs", logs);
+
+                        alert("成功写入本地持久化：正向采购入库完成且审计日志已归档。");
+                        formInbound.reset();
+                        renderAll();
+                    });
+                }
+
+                // 出库联动选择器控制
+                const outProductSelect = document.getElementById("out-product-select");
+                const outBatchSelect = document.getElementById("out-batch-select");
+
+                if(outProductSelect && outBatchSelect) {
+                    outProductSelect.addEventListener("change", function() {
+                        const selectedProduct = this.value;
+                        outBatchSelect.innerHTML = '<option value="" selected disabled>-- 请选择批号 --</option>';
+                        
+                        if(!selectedProduct) {
+                            outBatchSelect.disabled = true;
+                            return;
+                        }
+
+                        const availableBatches = inventory.filter(item => item.productName === selectedProduct && item.quantity > 0);
+                        
+                        if(availableBatches.length === 0) {
+                            outBatchSelect.innerHTML = '<option value="" selected disabled>该物料全仓无货</option>';
+                            outBatchSelect.disabled = true;
+                            return;
+                        }
+
+                        availableBatches.forEach(b => {
+                            const option = document.createElement("option");
+                            option.value = b.batchNo;
+                            option.textContent = `${b.batchNo} (剩余:${b.quantity} | 效期:${b.expDate})`;
+                            outBatchSelect.appendChild(option);
+                        });
+                        outBatchSelect.disabled = false;
+                    });
+                }
+
+                // 核心功能点三：科室领用（FIFO 先进先出强拦截算法）
+                const formOutbound = document.getElementById("form-outbound");
+                if(formOutbound) {
+                    formOutbound.addEventListener("submit", function(e) {
+                        e.preventDefault();
+
+                        const dept = document.getElementById("out-dept").value;
+                        const user = document.getElementById("out-user").value.trim();
+                        const pName = document.getElementById("out-product-select").value;
+                        const batchNo = document.getElementById("out-batch-select").value;
+                        const qty = parseInt(document.getElementById("out-qty").value);
+
+                        if(!dept || !user || !pName || !batchNo || isNaN(qty) || qty <= 0) {
+                            alert("核心校验不通过：请完善表单内所有必填项且申领数量必须大于0。");
+                            return;
+                        }
+
+                        // 获取当前拟申领批次的完整数据
+                        const currentBatchItem = inventory.find(item => item.productName === pName && item.batchNo === batchNo);
+                        if(!currentBatchItem || currentBatchItem.quantity < qty) {
+                            alert(`库存拦截：所选批号在库量（${currentBatchItem ? currentBatchItem.quantity : 0}）不足，无法进行申领配给。`);
+                            return;
+                        }
+
+                        // FIFO 算法执行核查
+                        // 检索当前产品下所有“仍有库存”的可用批次
+                        const allActiveBatches = inventory.filter(item => item.productName === pName && item.quantity > 0 && item.batchNo !== batchNo);
+                        
+                        let fifoViolationItem = null;
+                        const currentExpTime = new Date(currentBatchItem.expDate).getTime();
+
+                        for (let other of allActiveBatches) {
+                            const otherExpTime = new Date(other.expDate).getTime();
+                            // 如果发现了其他未消耗完的批次，其失效日期早于当前用户选择的批次，即属于违反FIFO规则
+                            if (otherExpTime < currentExpTime) {
+                                fifoViolationItem = other;
+                                break; 
+                            }
+                        }
+
+                        // 触发现场强制阻断弹窗机制
+                        if (fifoViolationItem) {
+                            document.getElementById("fifo-hint-name").textContent = fifoViolationItem.productName;
+                            document.getElementById("fifo-hint-batch").textContent = fifoViolationItem.batchNo;
+                            document.getElementById("fifo-hint-date").textContent = fifoViolationItem.expDate;
+                            document.getElementById("fifo-hint-current-date").textContent = currentBatchItem.expDate;
+
+                            const modalEl = document.getElementById('fifoModal');
+                            if(modalEl) {
+                                const bModal = new bootstrap.Modal(modalEl);
+                                bModal.show();
+                            }
+                            return; // 严防死守：强行拦截中断，数据拒绝写入
+                        }
+
+                        // 校验通过，扣减库存
+                        currentBatchItem.quantity -= qty;
+
+                        // 写入生命周期可追溯流转日志
+                        logs.unshift({
+                            timestamp: formatDateTime(new Date()),
+                            type: "科室領用",
+                            batchNo: batchNo,
+                            productName: pName,
+                            department: dept,
+                            user: user,
+                            quantity: qty,
+                            details: `先进先出合规通过。${dept} ${user} 成功申领发货。`
+                        });
+
+                        // 本地存储实时同步
+                        setStorage("wms_data_inventory", inventory);
+                        setStorage("wms_data_logs", logs);
+
+                        alert("合规申领成功：已扣减库位，流转追踪日志已固化归档。");
+                        formOutbound.reset();
+                        document.getElementById("out-batch-select").disabled = true;
+                        renderAll();
+                    });
+                }
+
+                // 搜索功能挂载
+                const searchInput = document.getElementById("inventory-search");
+                if(searchInput) {
+                    searchInput.addEventListener("input", function() {
+                        renderInventoryTable(this.value.trim());
+                    });
+                }
+            }
+
+            // 科室领用下拉选单联动动态刷新器
+            function syncOutboundDropdowns() {
+                const outProductSelect = document.getElementById("out-product-select");
+                if(!outProductSelect) return;
+
+                // 暂存当前选中的值以防重刷导致的打断
+                const currentVal = outProductSelect.value;
+                outProductSelect.innerHTML = '<option value="" disabled>-- 请选择在库物料 --</option>';
+
+                // 提取有货的独立品名
+                const uniqueProductNames = [...new Set(inventory.filter(i => i.quantity > 0).map(i => i.productName))];
+                
+                if(uniqueProductNames.length === 0) {
+                    outProductSelect.innerHTML = '<option value="" selected disabled>暂无在库可用药械</option>';
+                    return;
+                }
+
+                uniqueProductNames.forEach(pname => {
+                    const opt = document.createElement("option");
+                    opt.value = pname;
+                    opt.textContent = pname;
+                    if(pname === currentVal) opt.selected = true;
+                    outProductSelect.appendChild(opt);
+                });
+
+                if(!currentVal) {
+                    outProductSelect.value = "";
+                }
+            }
+
+            // 核心功能点四：实时盘点与全链路反向追溯
+            function renderInventoryTable(filterKeyword = "") {
+                const tbody = document.getElementById("inventory-table-body");
+                if(!tbody) return;
+                tbody.innerHTML = "";
+
+                inventory.forEach(item => {
+                    // 搜索过滤逻辑
+                    if(filterKeyword) {
+                        const matchName = item.productName.toLowerCase().includes(filterKeyword.toLowerCase());
+                        const matchBatch = item.batchNo.toLowerCase().includes(filterKeyword.toLowerCase());
+                        if(!matchName && !matchBatch) return;
+                    }
+
+                    const expStatus = evalExpiryStatus(item.expDate);
+                    const tr = document.createElement("tr");
+
+                    tr.innerHTML = `
+                        <td><strong>${escapeHtml(item.productName)}</strong></td>
+                        <td>${escapeHtml(item.spec)}</td>
+                        <td><small>${escapeHtml(item.supplier)}</small></td>
+                        <td><span class="badge bg-light text-dark border">${escapeHtml(item.batchNo)}</span></td>
+                        <td><small class="text-secondary">${item.sn ? escapeHtml(item.sn) : '-'}</small></td>
+                        <td>${item.expDate}</td>
+                        <td><strong class="${item.quantity === 0 ? 'text-muted' : ''}">${item.quantity}</strong></td>
+                        <td><span class="badge ${expStatus.class}">${expStatus.text}</span></td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-sm btn-outline-primary btn-trace-action" data-batch="${escapeHtml(item.batchNo)}" data-name="${escapeHtml(item.productName)}">
+                                <i class="fa-solid fa-clock-rotate-left me-1"></i>反向追溯
+                            </button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+                // 统一挂载反向追溯事件审计按钮监听
+                tbody.querySelectorAll(".btn-trace-action").forEach(btn => {
+                    btn.addEventListener("click", function() {
+                        const batchNo = this.getAttribute("data-batch");
+                        const productName = this.getAttribute("data-name");
+                        openTraceAuditModal(batchNo, productName);
+                    });
+                });
+
+                if(tbody.innerHTML === "") {
+                    tbody.innerHTML = `<tr><td colspan="9" class="text-center text-muted py-3">没有检索到符合过滤条件的库存账目</td></tr>`;
+                }
+            }
+
+            // 反向流转审计全景弹窗生成引擎
+            function openTraceAuditModal(batchNo, productName) {
+                document.getElementById("trace-pname").textContent = productName;
+                document.getElementById("trace-pbatch").textContent = batchNo;
+
+                const timelineFlow = document.getElementById("trace-timeline-flow");
+                if(!timelineFlow) return;
+                timelineFlow.innerHTML = "";
+
+                // 根据批号过滤生命周期全景日志
+                const filteredLogs = logs.filter(l => l.batchNo === batchNo);
+
+                if(filteredLogs.length === 0) {
+                    timelineFlow.innerHTML = `<li class="text-muted small">未查询到该批次的历史流转凭证。</li>`;
+                } else {
+                    filteredLogs.forEach(log => {
+                        const li = document.createElement("li");
+                        li.className = "timeline-item";
+                        
+                        let badgeColor = "bg-primary";
+                        if(log.type === "采购入库") badgeColor = "bg-success";
+                        if(log.type === "科室领用") badgeColor = "bg-info";
+
+                        li.innerHTML = `
+                            <div class="small text-muted fw-bold">${log.timestamp}</div>
+                            <div class="my-1">
+                                <span class="badge ${badgeColor} me-2">${log.type}</span>
+                                <strong>操作机构/科室：</strong>${escapeHtml(log.department)} | 
+                                <strong>经办领用人：</strong>${escapeHtml(log.user)}
+                            </div>
+                            <div class="text-secondary small">
+                                变动流转数量：<strong class="text-dark">${log.quantity} 支/套</strong> 
+                                <span class="ms-2">(${escapeHtml(log.details)})</span>
+                            </div>
+                        `;
+                        timelineFlow.appendChild(li);
+                    });
+                }
+
+                // 唤醒 Bootstrap 5 Modal
+                const traceModalEl = document.getElementById("traceModal");
+                if(traceModalEl) {
+                    const tModal = new bootstrap.Modal(traceModalEl);
+                    tModal.show();
+                }
+            }
+
+            // 工具函数：防止脚本注入的 HTML 转义机制
+            function escapeHtml(string) {
+                return String(string).replace(/[&<>"']/g, function (s) {
+                    return {
+                        '&': '&amp;',
+                        '<': '&lt;',
+                        '>': '&gt;',
+                        '"': '&quot;',
+                        "'": '&#39;'
+                    }[s];
+                });
+            }
+
+            // 工具函数：轻量化标准日期格式化器
+            function formatDateTime(date) {
+                const y = date.getFullYear();
+                const m = String(date.getMonth() + 1).padStart(2, '0');
+                const d = String(date.getDate()).padStart(2, '0');
+                const hh = String(date.getHours()).padStart(2, '0');
+                const mm = String(date.getMinutes()).padStart(2, '0');
+                const ss = String(date.getSeconds()).padStart(2, '0');
+                return `${y}-${m}-${d} ${hh}:${mm}:${ss}`;
+            }
+
+        })();
+    </script>
+</body>
+</html>
